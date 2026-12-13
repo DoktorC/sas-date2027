@@ -1,0 +1,2879 @@
+From a8d8d6c40cfea0c4adc233df8b5716cd308e2e4f Mon Sep 17 00:00:00 2001
+From: DoktorC <lorenzo.casalino@inria.fr>
+Date: Sun, 13 Dec 2026 18:26:53 +0100
+Subject: [PATCH] [vectors] add MLA vectors from "SAS" paper @DATE'27
+
+---
+ AcqRules.mak                                  |  21 +-
+ Makefile                                      |   5 +-
+ bin/add_inputs.py                             |   2 +-
+ bin/graph_plot_func.py                        |   3 +-
+ target_prog/vectors/SeqReadPorts.MLA.2.c      | 143 +++++++++
+ target_prog/vectors/SeqReadPorts.MLA.ADD.2.c  | 144 +++++++++
+ target_prog/vectors/SeqReadPorts.MLA.ALU.2.c  | 144 +++++++++
+ target_prog/vectors/SeqReadPorts.MLA.DSP.2.c  | 144 +++++++++
+ target_prog/vectors/SeqReadPorts.MLA.MOVi.2.c | 144 +++++++++
+ target_prog/vectors/SeqReadPorts.MLA.MOVr.2.c | 144 +++++++++
+ target_prog/vectors/SeqReadPorts.MLA.MUL.2.c  | 144 +++++++++
+ target_prog/vectors/SeqReadPorts.MLA.NOP.2.c  | 144 +++++++++
+ target_prog/vectors/SeqWritePort.MLA.2.c      | 143 +++++++++
+ target_prog/vectors/SeqWritePort.MLA.ADD.2.c  | 144 +++++++++
+ target_prog/vectors/SeqWritePort.MLA.ALU.2.c  | 144 +++++++++
+ target_prog/vectors/SeqWritePort.MLA.DSP.2.c  | 144 +++++++++
+ target_prog/vectors/SeqWritePort.MLA.MOVi.2.c | 144 +++++++++
+ target_prog/vectors/SeqWritePort.MLA.MOVr.2.c | 144 +++++++++
+ target_prog/vectors/SeqWritePort.MLA.MUL.2.c  | 144 +++++++++
+ target_prog/vectors/SeqWritePort.MLA.NOP.2.c  | 144 +++++++++
+ target_prog/vectors/metadata.yml              | 302 ++++++++++++++++++
+ 21 files changed, 2623 insertions(+), 12 deletions(-)
+ create mode 100644 target_prog/vectors/SeqReadPorts.MLA.2.c
+ create mode 100644 target_prog/vectors/SeqReadPorts.MLA.ADD.2.c
+ create mode 100644 target_prog/vectors/SeqReadPorts.MLA.ALU.2.c
+ create mode 100644 target_prog/vectors/SeqReadPorts.MLA.DSP.2.c
+ create mode 100644 target_prog/vectors/SeqReadPorts.MLA.MOVi.2.c
+ create mode 100644 target_prog/vectors/SeqReadPorts.MLA.MOVr.2.c
+ create mode 100644 target_prog/vectors/SeqReadPorts.MLA.MUL.2.c
+ create mode 100644 target_prog/vectors/SeqReadPorts.MLA.NOP.2.c
+ create mode 100644 target_prog/vectors/SeqWritePort.MLA.2.c
+ create mode 100644 target_prog/vectors/SeqWritePort.MLA.ADD.2.c
+ create mode 100644 target_prog/vectors/SeqWritePort.MLA.ALU.2.c
+ create mode 100644 target_prog/vectors/SeqWritePort.MLA.DSP.2.c
+ create mode 100644 target_prog/vectors/SeqWritePort.MLA.MOVi.2.c
+ create mode 100644 target_prog/vectors/SeqWritePort.MLA.MOVr.2.c
+ create mode 100644 target_prog/vectors/SeqWritePort.MLA.MUL.2.c
+ create mode 100644 target_prog/vectors/SeqWritePort.MLA.NOP.2.c
+
+diff --git a/AcqRules.mak b/AcqRules.mak
+index a88dd21..dac50c6 100644
+--- a/AcqRules.mak
++++ b/AcqRules.mak
+@@ -21,11 +21,14 @@ endif
+ # =====================================================================================
+ # Trace acquisition.
+ # -------------------------------------------------------------------------------------
++
++CONFIG_FILE ?=
++
+ ifndef NO_NEW_CAPTURE
+ ${TRACES_DIR}/%/traces.npy ${TRACES_DIR}/%/inputs.npy ${TRACES_DIR}/%/timing.yml: ${BUILD_DIR}/%.hex
+ 	$(SHOW)"${GREEN}[NPY] Acquisition run for $*${SGR0}\n"
+ 	$(HIDE)NUM_TRACES=$$(${METADATA_PY} --target ${TARGET} --num-traces --database ${GROUP_DIR}/metadata.yml $*) && \
+-	${SERVER_PY} --check-target ${TARGET} -b $(dir $@) -f $< --input --key --mask -c $$NUM_TRACES -t -i
++	${SERVER_PY} -f $<  --check-target ${TARGET} -b $(dir $@) --config ${CONFIG_FILE} --input --key --mask -c $$NUM_TRACES -t -i
+ endif
+ 
+ # =====================================================================================
+@@ -34,40 +37,40 @@ endif
+ ${GENERATED_DIR}/svg/%_power.svg: ${TRACES_DIR}/%/traces.npy
+ 	$(SHOW)"${GREEN}[SVG] Generating power plot for $*${SGR0}\n"
+ 	$(HIDE)NUM_SAMPLES=$$(${METADATA_PY} --target ${TARGET} --num-samples --database ${GROUP_DIR}/metadata.yml $*) && \
+-	${GRAPH_PLOT_PY} -t ${TARGET} --target-progs ${GROUP_DIR} -es $$NUM_SAMPLES -m p -f svg $*
++	${GRAPH_PLOT_PY} --xsize ${XSIZE} --ysize ${YSIZE} -t ${TARGET} --target-progs ${GROUP_DIR} -es $$NUM_SAMPLES -m p -f svg $*
+ 
+ ${GENERATED_DIR}/png/%_power.png: ${TRACES_DIR}/%/traces.npy
+ 	$(SHOW)"${GREEN}[PNG] Generating power plot for $*${SGR0}\n"
+ 	$(HIDE)NUM_SAMPLES=$$(${METADATA_PY} --target ${TARGET} --num-samples --database ${GROUP_DIR}/metadata.yml $*) && \
+-	${GRAPH_PLOT_PY} -t ${TARGET} --target-progs ${GROUP_DIR} -es $$NUM_SAMPLES -m p -f png $*
++	${GRAPH_PLOT_PY} --xsize ${XSIZE} --ysize ${YSIZE} -t ${TARGET} --target-progs ${GROUP_DIR} -es $$NUM_SAMPLES -m p -f png $*
+ 
+ ${GENERATED_DIR}/svg/%_ttest.svg: ${TRACES_DIR}/%/traces.npy
+ 	$(SHOW)"${GREEN}[SVG] Generating t-test plot for $*${SGR0}\n"
+ 	$(HIDE)NUM_SAMPLES=$$(${METADATA_PY} --target ${TARGET} --num-samples --database ${GROUP_DIR}/metadata.yml $*) && \
+-	${GRAPH_PLOT_PY} -t ${TARGET} --target-progs ${GROUP_DIR} -es $$NUM_SAMPLES -m t -f svg $*
++	${GRAPH_PLOT_PY} --xsize ${XSIZE} --ysize ${YSIZE} -t ${TARGET} --target-progs ${GROUP_DIR} -es $$NUM_SAMPLES -m t -f svg $*
+ 
+ ${GENERATED_DIR}/png/%_ttest.png: ${TRACES_DIR}/%/traces.npy
+ 	$(SHOW)"${GREEN}[PNG] Generating t-test plot for $*${SGR0}\n"
+ 	$(HIDE)NUM_SAMPLES=$$(${METADATA_PY} --target ${TARGET} --num-samples --database ${GROUP_DIR}/metadata.yml $*) && \
+-	${GRAPH_PLOT_PY} -t ${TARGET} --target-progs ${GROUP_DIR} -es $$NUM_SAMPLES -m t -f png $*
++	${GRAPH_PLOT_PY} --xsize ${XSIZE} --ysize ${YSIZE} -t ${TARGET} --target-progs ${GROUP_DIR} -es $$NUM_SAMPLES -m t -f png $*
+ 
+ ${GENERATED_DIR}/svg/%_ftest.svg: ${TRACES_DIR}/%/traces.npy
+ 	$(SHOW)"${GREEN}[SVG] Generating f-test plot for $*${SGR0}\n"
+ 	$(HIDE)NUM_SAMPLES=$$(${METADATA_PY} --target ${TARGET} --num-samples --database ${GROUP_DIR}/metadata.yml $*) && \
+-	${GRAPH_PLOT_PY} -t ${TARGET} --target-progs ${GROUP_DIR} -es $$NUM_SAMPLES -m f -f svg $*
++	${GRAPH_PLOT_PY} --xsize ${XSIZE} --ysize ${YSIZE} -t ${TARGET} --target-progs ${GROUP_DIR} -es $$NUM_SAMPLES -m f -f svg $*
+ 
+ ${GENERATED_DIR}/png/%_ftest.png: ${TRACES_DIR}/%/traces.npy
+ 	$(SHOW)"${GREEN}[PNG] Generating f-test plot for $*${SGR0}\n"
+ 	$(HIDE)NUM_SAMPLES=$$(${METADATA_PY} --target ${TARGET} --num-samples --database ${GROUP_DIR}/metadata.yml $*) && \
+-	${GRAPH_PLOT_PY} -t ${TARGET} --target-progs ${GROUP_DIR} -es $$NUM_SAMPLES -m f -f png $*
++	${GRAPH_PLOT_PY} --xsize ${XSIZE} --ysize ${YSIZE} -t ${TARGET} --target-progs ${GROUP_DIR} -es $$NUM_SAMPLES -m f -f png $*
+ 
+ ${GENERATED_DIR}/svg/%_corrl.svg: ${TRACES_DIR}/%/traces.npy
+ 	$(SHOW)"${GREEN}[SVG] Generating correlation plot for $*${SGR0}\n"
+ 	$(HIDE)NUM_SAMPLES=$$(${METADATA_PY} --target ${TARGET} --num-samples --database ${GROUP_DIR}/metadata.yml $*) && \
+-	${GRAPH_PLOT_PY} -t ${TARGET} --target-progs ${GROUP_DIR} -es $$NUM_SAMPLES -m c -f svg $*
++	${GRAPH_PLOT_PY} --xsize ${XSIZE} --ysize ${YSIZE} -t ${TARGET} --target-progs ${GROUP_DIR} -es $$NUM_SAMPLES -m c -f svg $*
+ 
+ ${GENERATED_DIR}/png/%_corrl.png: ${TRACES_DIR}/%/traces.npy
+ 	$(SHOW)"${GREEN}[PNG] Generating correlation plot for $*${SGR0}\n"
+ 	$(HIDE)NUM_SAMPLES=$$(${METADATA_PY} --target ${TARGET} --num-samples --database ${GROUP_DIR}/metadata.yml $*) && \
+-	${GRAPH_PLOT_PY} -t ${TARGET} --target-progs ${GROUP_DIR} -es $$NUM_SAMPLES -m c -f png $*
++	${GRAPH_PLOT_PY} --xsize ${XSIZE} --ysize ${YSIZE} -t ${TARGET} --target-progs ${GROUP_DIR} -es $$NUM_SAMPLES -m c -f png $*
+ 
+diff --git a/Makefile b/Makefile
+index 9fd6428..260ed27 100644
+--- a/Makefile
++++ b/Makefile
+@@ -80,11 +80,14 @@ traces: setup binaries
+ 	    ${MAKE} -C $$group -f Makefile LIP6DROMEL_HOME=${LIP6DROMEL_HOME} ${VERBOSE_ARG} TARGET=${WSPTARGETS} ${BINARIES_ARG} $@; \
+         done \
+ 
++XSIZE ?= 1000
++YSIZE ?= 800
++
+ .PHONY: svg svg-power svg-ttest svg-ftest svg-cpa png png-power png-ttest png-ftest png-cpa
+ svg svg-power svg-ttest svg-ftest svg-cpa png png-power png-ttest png-ftest png-cpa: tools traces
+ 	$(HIDE)for target in ${WSPTARGETS}; do \
+ 	  for group in ${GROUPS}; do \
+-	    ${MAKE} -C $$group -f Makefile LIP6DROMEL_HOME=${LIP6DROMEL_HOME} ${VERBOSE_ARG} TARGET=$$target ${BINARIES_ARG} $@; \
++	    ${MAKE} -C $$group -f Makefile LIP6DROMEL_HOME=${LIP6DROMEL_HOME} ${VERBOSE_ARG} XSIZE=${XSIZE} YSIZE=${YSIZE} TARGET=$$target ${BINARIES_ARG} $@; \
+ 	  done \
+ 	done
+ 
+diff --git a/bin/add_inputs.py b/bin/add_inputs.py
+index d57e88a..599f1e5 100755
+--- a/bin/add_inputs.py
++++ b/bin/add_inputs.py
+@@ -547,7 +547,7 @@ def getExpValue(node, m):
+         if node.symb not in m.keys():
+             print('*** Error: Value for symbol %s not specified' % node.symb)
+             sys.exit(1)
+-        return ConstNode(m[node.symb] % (1 << node.width), node.width)
++        return ConstNode(m[node.symb] % ((1 << node.width) - 1), node.width)
+ 
+     if isinstance(node, ConstNode):
+         return node
+diff --git a/bin/graph_plot_func.py b/bin/graph_plot_func.py
+index f70c93b..7b535df 100644
+--- a/bin/graph_plot_func.py
++++ b/bin/graph_plot_func.py
+@@ -64,6 +64,7 @@ set terminal %(filetype)s size %(x_size)s%(sep)s%(y_size)s %(fixed)s
+ set ylabel "%(title)s" font "Arial,20"
+ set xlabel "Time (sample)" font "Arial,20"
+ 
++set key horizontal
+ set key font ",15"
+ set tics font ",15"
+ set grid noxtics
+@@ -76,7 +77,7 @@ set grid mytics
+ set arrow 1 from graph 0,first 4.5 to graph 1,first 4.5 nohead lw 2 lt 7
+ set arrow 2 from graph 0,first -4.5 to graph 1,first -4.5 nohead lw 2 lt 7
+ 
+-set key inside right top
++set key outside below center
+ 
+ set xrange[%(start_sample)s:%(end_sample)s]
+ 
+diff --git a/target_prog/vectors/SeqReadPorts.MLA.2.c b/target_prog/vectors/SeqReadPorts.MLA.2.c
+new file mode 100644
+index 0000000..f68ce10
+--- /dev/null
++++ b/target_prog/vectors/SeqReadPorts.MLA.2.c
+@@ -0,0 +1,143 @@
++/* Copyright (C) <2026>
++ * Lorenzo Casalino <lorenzo.casalino@inria.fr>
++ * Rubén Salvador <ruben.salvador@inria.fr>
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU Affero General Public License as
++ * published by the Free Software Foundation, either version 3 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Affero General Public License for more details.
++ *
++ * You should have received a copy of the GNU Affero General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++
++#include <stdint.h>
++#include "lip6dromel.h"
++#define OLD
++void test_vector(const uint32_t *in, uint32_t *out,
++                 const uint32_t *mask, const uint32_t *key) {
++#ifndef STM32F0
++
++ __asm__ __volatile__ (
++			"push {r4, r5, r6, r7, r8, r9, r10, r11}\n"
++			"mov  r10, %[in]\n" 
++		
++			::[in] "r" (in));
++__asm__ __volatile__ ( 
++			"ldr   r8,  [r0, #0]   // In0 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r9,  [r0, #20]  // In5 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r6,  [r0, #8]   // In2 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r10, [r0, #24]  // In6 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r5,  [r0, #4]   // In1 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r4, [r0, #16]  // In4 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r7,  [r0, #12]  // In3 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r11, [r1, #4]  // noise\n"
++			);
++
++  nop4;
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  
++   //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w  r0, r11, r11   // false nop\n\t"
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++  __asm__ __volatile__ (                     			
++			"mla    r11, r8, r5, r6 // @ In0 * In1 + In2\n\t" 
++			"mla    r10, r7, r4, r9 // @ In3 * In4 + In5\n\t" 	
++		       	);
++
++  __asm__ __volatile__("":::"memory");  
++  
++  //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++  nop4;
++  __asm__ __volatile__ ("pop {r4, r5, r6, r7, r8, r9, r10, r11}\n");
++
++
++#else // STM32FO
++     __asm__ __volatile__ (
++  "push {r5,r6,r7}\n"
++  "mov  r6, %[in]\n"
++  
++  ::[in] "r" (in));
++  
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  __asm__ __volatile__ ( 
++  "ldr  r0, [r6, #0]   // In0 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r1, [r6, #4]   // In1 \n"
++  "ldr  r5, [r6, #20]  // In5 \n"
++  "ldr  r2, [r6, #8]   // In2 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r3, [r6, #12]  // In3 \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r0, r1 // In0 ^ In1\n"
++  "eor  r2, r3 // In2 ^ In3\n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++ );
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++
++  __asm__ __volatile__ ("pop {r5,r6,r7}\n");
++
++#endif
++}
++  
+diff --git a/target_prog/vectors/SeqReadPorts.MLA.ADD.2.c b/target_prog/vectors/SeqReadPorts.MLA.ADD.2.c
+new file mode 100644
+index 0000000..25ef887
+--- /dev/null
++++ b/target_prog/vectors/SeqReadPorts.MLA.ADD.2.c
+@@ -0,0 +1,144 @@
++/* Copyright (C) <2026>
++ * Lorenzo Casalino <lorenzo.casalino@inria.fr>
++ * Rubén Salvador <ruben.salvador@inria.fr>
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU Affero General Public License as
++ * published by the Free Software Foundation, either version 3 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Affero General Public License for more details.
++ *
++ * You should have received a copy of the GNU Affero General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++
++#include <stdint.h>
++#include "lip6dromel.h"
++#define OLD
++void test_vector(const uint32_t *in, uint32_t *out,
++                 const uint32_t *mask, const uint32_t *key) {
++#ifndef STM32F0
++
++ __asm__ __volatile__ (
++			"push {r4, r5, r6, r7, r8, r9, r10, r11}\n"
++			"mov  r10, %[in]\n" 
++		
++			::[in] "r" (in));
++__asm__ __volatile__ ( 
++			"ldr   r8,  [r0, #0]   // In0 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r9,  [r0, #20]  // In5 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r6,  [r0, #8]   // In2 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r10, [r0, #24]  // In6 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r5,  [r0, #4]   // In1 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r4, [r0, #16]  // In4 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r7,  [r0, #12]  // In3 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r11, [r1, #4]  // noise\n"
++			);
++
++  nop4;
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  
++   //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w  r0, r11, r11   // false nop\n\t"
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++  __asm__ __volatile__ (                     			
++			"mla    r11, r8, r5, r6 // @ In0 * In1 + In2\n\t" 
++      "add.w  r10, r10, r10   // @ Clean PortA, PortB\n\t"
++			"mla    r10, r7, r4, r9 // @ In3 * In4 + In5\n\t" 	
++		       	);
++
++  __asm__ __volatile__("":::"memory");  
++  
++  //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++  nop4;
++  __asm__ __volatile__ ("pop {r4, r5, r6, r7, r8, r9, r10, r11}\n");
++
++
++#else // STM32FO
++     __asm__ __volatile__ (
++  "push {r5,r6,r7}\n"
++  "mov  r6, %[in]\n"
++  
++  ::[in] "r" (in));
++  
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  __asm__ __volatile__ ( 
++  "ldr  r0, [r6, #0]   // In0 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r1, [r6, #4]   // In1 \n"
++  "ldr  r5, [r6, #20]  // In5 \n"
++  "ldr  r2, [r6, #8]   // In2 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r3, [r6, #12]  // In3 \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r0, r1 // In0 ^ In1\n"
++  "eor  r2, r3 // In2 ^ In3\n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++ );
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++
++  __asm__ __volatile__ ("pop {r5,r6,r7}\n");
++
++#endif
++}
++  
+diff --git a/target_prog/vectors/SeqReadPorts.MLA.ALU.2.c b/target_prog/vectors/SeqReadPorts.MLA.ALU.2.c
+new file mode 100644
+index 0000000..34aeb92
+--- /dev/null
++++ b/target_prog/vectors/SeqReadPorts.MLA.ALU.2.c
+@@ -0,0 +1,144 @@
++/* Copyright (C) <2026>
++ * Lorenzo Casalino <lorenzo.casalino@inria.fr>
++ * Rubén Salvador <ruben.salvador@inria.fr>
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU Affero General Public License as
++ * published by the Free Software Foundation, either version 3 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Affero General Public License for more details.
++ *
++ * You should have received a copy of the GNU Affero General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++
++#include <stdint.h>
++#include "lip6dromel.h"
++#define OLD
++void test_vector(const uint32_t *in, uint32_t *out,
++                 const uint32_t *mask, const uint32_t *key) {
++#ifndef STM32F0
++
++ __asm__ __volatile__ (
++			"push {r4, r5, r6, r7, r8, r9, r10, r11}\n"
++			"mov  r10, %[in]\n" 
++		
++			::[in] "r" (in));
++__asm__ __volatile__ ( 
++			"ldr   r8,  [r0, #0]   // In0 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r9,  [r0, #20]  // In5 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r6,  [r0, #8]   // In2 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r10, [r0, #24]  // In6 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r5,  [r0, #4]   // In1 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r4, [r0, #16]  // In4 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r7,  [r0, #12]  // In3 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r11, [r1, #4]  // noise\n"
++			);
++
++  nop4;
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  
++   //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w  r0, r11, r11   // false nop\n\t"
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++  __asm__ __volatile__ (                     			
++			"mla    r11, r8, r5, r6 // @ In0 * In1 + In2\n\t" 
++      "eor.w  r10, r10, r10   // @ Clean PortA, PortB\n\t"
++			"mla    r10, r7, r4, r9 // @ In3 * In4 + In5\n\t" 	
++		       	);
++
++  __asm__ __volatile__("":::"memory");  
++  
++  //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++  nop4;
++  __asm__ __volatile__ ("pop {r4, r5, r6, r7, r8, r9, r10, r11}\n");
++
++
++#else // STM32FO
++     __asm__ __volatile__ (
++  "push {r5,r6,r7}\n"
++  "mov  r6, %[in]\n"
++  
++  ::[in] "r" (in));
++  
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  __asm__ __volatile__ ( 
++  "ldr  r0, [r6, #0]   // In0 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r1, [r6, #4]   // In1 \n"
++  "ldr  r5, [r6, #20]  // In5 \n"
++  "ldr  r2, [r6, #8]   // In2 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r3, [r6, #12]  // In3 \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r0, r1 // In0 ^ In1\n"
++  "eor  r2, r3 // In2 ^ In3\n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++ );
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++
++  __asm__ __volatile__ ("pop {r5,r6,r7}\n");
++
++#endif
++}
++  
+diff --git a/target_prog/vectors/SeqReadPorts.MLA.DSP.2.c b/target_prog/vectors/SeqReadPorts.MLA.DSP.2.c
+new file mode 100644
+index 0000000..8554f9f
+--- /dev/null
++++ b/target_prog/vectors/SeqReadPorts.MLA.DSP.2.c
+@@ -0,0 +1,144 @@
++/* Copyright (C) <2026>
++ * Lorenzo Casalino <lorenzo.casalino@inria.fr>
++ * Rubén Salvador <ruben.salvador@inria.fr>
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU Affero General Public License as
++ * published by the Free Software Foundation, either version 3 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Affero General Public License for more details.
++ *
++ * You should have received a copy of the GNU Affero General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++
++#include <stdint.h>
++#include "lip6dromel.h"
++#define OLD
++void test_vector(const uint32_t *in, uint32_t *out,
++                 const uint32_t *mask, const uint32_t *key) {
++#ifndef STM32F0
++
++ __asm__ __volatile__ (
++			"push {r4, r5, r6, r7, r8, r9, r10, r11}\n"
++			"mov  r10, %[in]\n" 
++		
++			::[in] "r" (in));
++__asm__ __volatile__ ( 
++			"ldr   r8,  [r0, #0]   // In0 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r9,  [r0, #20]  // In5 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r6,  [r0, #8]   // In2 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r10, [r0, #24]  // In6 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r5,  [r0, #4]   // In1 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r4, [r0, #16]  // In4 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r7,  [r0, #12]  // In3 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r11, [r1, #4]  // noise\n"
++			);
++
++  nop4;
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  
++   //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w  r0, r11, r11   // false nop\n\t"
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++  __asm__ __volatile__ (                     			
++			"mla       r11, r8, r5, r6    // @ In0 * In1 + In2\n\t" 
++      "mla       r10, r10, r10, r10 // @ Clean PortA, PortB, PortC\n\t"
++			"mla       r10, r7, r4, r9    // @ In3 * In4 + In5\n\t" 	
++		       	);
++
++  __asm__ __volatile__("":::"memory");  
++  
++  //  4 "false nops"  
++  __asm__ __volatile__ (	
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++  nop4;
++  __asm__ __volatile__ ("pop {r4, r5, r6, r7, r8, r9, r10, r11}\n");
++
++
++#else // STM32FO
++     __asm__ __volatile__ (
++  "push {r5,r6,r7}\n"
++  "mov  r6, %[in]\n"
++  
++  ::[in] "r" (in));
++  
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  __asm__ __volatile__ ( 
++  "ldr  r0, [r6, #0]   // In0 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r1, [r6, #4]   // In1 \n"
++  "ldr  r5, [r6, #20]  // In5 \n"
++  "ldr  r2, [r6, #8]   // In2 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r3, [r6, #12]  // In3 \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r0, r1 // In0 ^ In1\n"
++  "eor  r2, r3 // In2 ^ In3\n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++ );
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++
++  __asm__ __volatile__ ("pop {r5,r6,r7}\n");
++
++#endif
++}
++  
+diff --git a/target_prog/vectors/SeqReadPorts.MLA.MOVi.2.c b/target_prog/vectors/SeqReadPorts.MLA.MOVi.2.c
+new file mode 100644
+index 0000000..67406e7
+--- /dev/null
++++ b/target_prog/vectors/SeqReadPorts.MLA.MOVi.2.c
+@@ -0,0 +1,144 @@
++/* Copyright (C) <2026>
++ * Lorenzo Casalino <lorenzo.casalino@inria.fr>
++ * Rubén Salvador <ruben.salvador@inria.fr>
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU Affero General Public License as
++ * published by the Free Software Foundation, either version 3 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Affero General Public License for more details.
++ *
++ * You should have received a copy of the GNU Affero General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++
++#include <stdint.h>
++#include "lip6dromel.h"
++#define OLD
++void test_vector(const uint32_t *in, uint32_t *out,
++                 const uint32_t *mask, const uint32_t *key) {
++#ifndef STM32F0
++
++ __asm__ __volatile__ (
++			"push {r4, r5, r6, r7, r8, r9, r10, r11}\n"
++			"mov  r10, %[in]\n" 
++		
++			::[in] "r" (in));
++__asm__ __volatile__ ( 
++			"ldr   r8,  [r0, #0]   // In0 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r9,  [r0, #20]  // In5 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r6,  [r0, #8]   // In2 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r10, [r0, #24]  // In6 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r5,  [r0, #4]   // In1 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r4, [r0, #16]  // In4 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r7,  [r0, #12]  // In3 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r11, [r1, #4]  // noise\n"
++			);
++
++  nop4;
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  
++   //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w  r0, r11, r11   // false nop\n\t"
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++  __asm__ __volatile__ (                     			
++			"mla       r11, r8, r5, r6    // @ In0 * In1 + In2\n\t" 
++      "mov.w     r6, #0             // @ r6 <-- #0\n\t"
++			"mla       r10, r7, r4, r9    // @ In3 * In4 + In5\n\t" 	
++		       	);
++
++  __asm__ __volatile__("":::"memory");  
++  
++  //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++  nop4;
++  __asm__ __volatile__ ("pop {r4, r5, r6, r7, r8, r9, r10, r11}\n");
++
++
++#else // STM32FO
++     __asm__ __volatile__ (
++  "push {r5,r6,r7}\n"
++  "mov  r6, %[in]\n"
++  
++  ::[in] "r" (in));
++  
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  __asm__ __volatile__ ( 
++  "ldr  r0, [r6, #0]   // In0 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r1, [r6, #4]   // In1 \n"
++  "ldr  r5, [r6, #20]  // In5 \n"
++  "ldr  r2, [r6, #8]   // In2 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r3, [r6, #12]  // In3 \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r0, r1 // In0 ^ In1\n"
++  "eor  r2, r3 // In2 ^ In3\n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++ );
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++
++  __asm__ __volatile__ ("pop {r5,r6,r7}\n");
++
++#endif
++}
++  
+diff --git a/target_prog/vectors/SeqReadPorts.MLA.MOVr.2.c b/target_prog/vectors/SeqReadPorts.MLA.MOVr.2.c
+new file mode 100644
+index 0000000..abedc97
+--- /dev/null
++++ b/target_prog/vectors/SeqReadPorts.MLA.MOVr.2.c
+@@ -0,0 +1,144 @@
++/* Copyright (C) <2026>
++ * Lorenzo Casalino <lorenzo.casalino@inria.fr>
++ * Rubén Salvador <ruben.salvador@inria.fr>
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU Affero General Public License as
++ * published by the Free Software Foundation, either version 3 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Affero General Public License for more details.
++ *
++ * You should have received a copy of the GNU Affero General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++
++#include <stdint.h>
++#include "lip6dromel.h"
++#define OLD
++void test_vector(const uint32_t *in, uint32_t *out,
++                 const uint32_t *mask, const uint32_t *key) {
++#ifndef STM32F0
++
++ __asm__ __volatile__ (
++			"push {r4, r5, r6, r7, r8, r9, r10, r11}\n"
++			"mov  r10, %[in]\n" 
++		
++			::[in] "r" (in));
++__asm__ __volatile__ ( 
++			"ldr   r8,  [r0, #0]   // In0 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r9,  [r0, #20]  // In5 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r6,  [r0, #8]   // In2 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r10, [r0, #24]  // In6 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r5,  [r0, #4]   // In1 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r4, [r0, #16]  // In4 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r7,  [r0, #12]  // In3 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r11, [r1, #4]  // noise\n"
++			);
++
++  nop4;
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  
++   //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w  r0, r11, r11   // false nop\n\t"
++			"eor.w  r3, r3, r3     // false nop\n\t"
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++  __asm__ __volatile__ (                     			
++			"mla       r11, r8, r5, r6    // @ In0 * In1 + In2\n\t" 
++      "mov.w     r6, r3             // @ r6 <-- #0, Clean PortA\n\t"
++			"mla       r10, r7, r4, r9    // @ In3 * In4 + In5\n\t" 	
++		       	);
++
++  __asm__ __volatile__("":::"memory");  
++  
++  //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++  nop4;
++  __asm__ __volatile__ ("pop {r4, r5, r6, r7, r8, r9, r10, r11}\n");
++
++
++#else // STM32FO
++     __asm__ __volatile__ (
++  "push {r5,r6,r7}\n"
++  "mov  r6, %[in]\n"
++  
++  ::[in] "r" (in));
++  
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  __asm__ __volatile__ ( 
++  "ldr  r0, [r6, #0]   // In0 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r1, [r6, #4]   // In1 \n"
++  "ldr  r5, [r6, #20]  // In5 \n"
++  "ldr  r2, [r6, #8]   // In2 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r3, [r6, #12]  // In3 \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r0, r1 // In0 ^ In1\n"
++  "eor  r2, r3 // In2 ^ In3\n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++ );
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++
++  __asm__ __volatile__ ("pop {r5,r6,r7}\n");
++
++#endif
++}
++  
+diff --git a/target_prog/vectors/SeqReadPorts.MLA.MUL.2.c b/target_prog/vectors/SeqReadPorts.MLA.MUL.2.c
+new file mode 100644
+index 0000000..de551b0
+--- /dev/null
++++ b/target_prog/vectors/SeqReadPorts.MLA.MUL.2.c
+@@ -0,0 +1,144 @@
++/* Copyright (C) <2026>
++ * Lorenzo Casalino <lorenzo.casalino@inria.fr>
++ * Rubén Salvador <ruben.salvador@inria.fr>
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU Affero General Public License as
++ * published by the Free Software Foundation, either version 3 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Affero General Public License for more details.
++ *
++ * You should have received a copy of the GNU Affero General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++
++#include <stdint.h>
++#include "lip6dromel.h"
++#define OLD
++void test_vector(const uint32_t *in, uint32_t *out,
++                 const uint32_t *mask, const uint32_t *key) {
++#ifndef STM32F0
++
++ __asm__ __volatile__ (
++			"push {r4, r5, r6, r7, r8, r9, r10, r11}\n"
++			"mov  r10, %[in]\n" 
++		
++			::[in] "r" (in));
++__asm__ __volatile__ ( 
++			"ldr   r8,  [r0, #0]   // In0 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r9,  [r0, #20]  // In5 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r6,  [r0, #8]   // In2 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r10, [r0, #24]  // In6 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r5,  [r0, #4]   // In1 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r4, [r0, #16]  // In4 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r7,  [r0, #12]  // In3 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r11, [r1, #4]  // noise\n"
++			);
++
++  nop4;
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  
++   //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w  r0, r11, r11   // false nop\n\t"
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++  __asm__ __volatile__ (                     			
++			"mla    r11, r8, r5, r6 // @ In0 * In1 + In2\n\t" 
++      "mul.w  r10, r10, r10   // @ Clean PortA, PortB\n\t"
++			"mla    r10, r7, r4, r9 // @ In3 * In4 + In5\n\t" 	
++		       	);
++
++  __asm__ __volatile__("":::"memory");  
++  
++  //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++  nop4;
++  __asm__ __volatile__ ("pop {r4, r5, r6, r7, r8, r9, r10, r11}\n");
++
++
++#else // STM32FO
++     __asm__ __volatile__ (
++  "push {r5,r6,r7}\n"
++  "mov  r6, %[in]\n"
++  
++  ::[in] "r" (in));
++  
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  __asm__ __volatile__ ( 
++  "ldr  r0, [r6, #0]   // In0 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r1, [r6, #4]   // In1 \n"
++  "ldr  r5, [r6, #20]  // In5 \n"
++  "ldr  r2, [r6, #8]   // In2 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r3, [r6, #12]  // In3 \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r0, r1 // In0 ^ In1\n"
++  "eor  r2, r3 // In2 ^ In3\n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++ );
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++
++  __asm__ __volatile__ ("pop {r5,r6,r7}\n");
++
++#endif
++}
++  
+diff --git a/target_prog/vectors/SeqReadPorts.MLA.NOP.2.c b/target_prog/vectors/SeqReadPorts.MLA.NOP.2.c
+new file mode 100644
+index 0000000..fa5bd75
+--- /dev/null
++++ b/target_prog/vectors/SeqReadPorts.MLA.NOP.2.c
+@@ -0,0 +1,144 @@
++/* Copyright (C) <2026>
++ * Lorenzo Casalino <lorenzo.casalino@inria.fr>
++ * Rubén Salvador <ruben.salvador@inria.fr>
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU Affero General Public License as
++ * published by the Free Software Foundation, either version 3 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Affero General Public License for more details.
++ *
++ * You should have received a copy of the GNU Affero General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++
++#include <stdint.h>
++#include "lip6dromel.h"
++#define OLD
++void test_vector(const uint32_t *in, uint32_t *out,
++                 const uint32_t *mask, const uint32_t *key) {
++#ifndef STM32F0
++
++ __asm__ __volatile__ (
++			"push {r4, r5, r6, r7, r8, r9, r10, r11}\n"
++			"mov  r10, %[in]\n" 
++		
++			::[in] "r" (in));
++__asm__ __volatile__ ( 
++			"ldr   r8,  [r0, #0]   // In0 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r9,  [r0, #20]  // In5 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r6,  [r0, #8]   // In2 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r10, [r0, #24]  // In6 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r5,  [r0, #4]   // In1 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r4, [r0, #16]  // In4 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r7,  [r0, #12]  // In3 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r11, [r1, #4]  // noise\n"
++			);
++
++  nop4;
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  
++   //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w  r0, r11, r11   // false nop\n\t"
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++  __asm__ __volatile__ (                     			
++			"mla       r11, r8, r5, r6    // @ In0 * In1 + In2\n\t" 
++      "nop\n\t"
++			"mla       r10, r7, r4, r9    // @ In3 * In4 + In5\n\t" 	
++		       	);
++
++  __asm__ __volatile__("":::"memory");  
++  
++  //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++  nop4;
++  __asm__ __volatile__ ("pop {r4, r5, r6, r7, r8, r9, r10, r11}\n");
++
++
++#else // STM32FO
++     __asm__ __volatile__ (
++  "push {r5,r6,r7}\n"
++  "mov  r6, %[in]\n"
++  
++  ::[in] "r" (in));
++  
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  __asm__ __volatile__ ( 
++  "ldr  r0, [r6, #0]   // In0 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r1, [r6, #4]   // In1 \n"
++  "ldr  r5, [r6, #20]  // In5 \n"
++  "ldr  r2, [r6, #8]   // In2 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r3, [r6, #12]  // In3 \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r0, r1 // In0 ^ In1\n"
++  "eor  r2, r3 // In2 ^ In3\n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++ );
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++
++  __asm__ __volatile__ ("pop {r5,r6,r7}\n");
++
++#endif
++}
++  
+diff --git a/target_prog/vectors/SeqWritePort.MLA.2.c b/target_prog/vectors/SeqWritePort.MLA.2.c
+new file mode 100644
+index 0000000..36a95bc
+--- /dev/null
++++ b/target_prog/vectors/SeqWritePort.MLA.2.c
+@@ -0,0 +1,143 @@
++/* Copyright (C) <2026>
++ * Lorenzo Casalino <lorenzo.casalino@inria.fr>
++ * Rubén Salvador <ruben.salvador@inria.fr>
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU Affero General Public License as
++ * published by the Free Software Foundation, either version 3 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Affero General Public License for more details.
++ *
++ * You should have received a copy of the GNU Affero General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++
++#include <stdint.h>
++#include "lip6dromel.h"
++#define OLD
++void test_vector(const uint32_t *in, uint32_t *out,
++                 const uint32_t *mask, const uint32_t *key) {
++#ifndef STM32F0
++
++ __asm__ __volatile__ (
++			"push {r4, r5, r6, r7, r8, r9, r10, r11}\n"
++			"mov  r10, %[in]\n" 
++		
++			::[in] "r" (in));
++__asm__ __volatile__ ( 
++			"ldr   r8,  [r0, #0]   // In0 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r9,  [r0, #20]  // In5 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r6,  [r0, #8]   // In2 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r10, [r0, #24]  // In6 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r5,  [r0, #4]   // In1 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r4, [r0, #16]  // In4 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r7,  [r0, #12]  // In3 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r11, [r1, #4]  // noise\n"
++			);
++
++  nop4;
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  
++   //  4 "false nops"  
++  __asm__ __volatile__ (
++			"eor.w  r0, r11, r11   // false nop\n\t"
++      "eor.w  r11, r11, r11  // false nop\n\t"
++			"eor.w  r7, r11, #1    // r7 <-- #1\n\t"
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++  __asm__ __volatile__ (                     			
++			"mla       r6, r11, r11, r6 // @ 0 * 0 + In2\n\t" 
++			"mla       r10, r7, r9, r11 // @ 1 * In5 + 0\n\t" 	
++		       	);
++
++  __asm__ __volatile__("":::"memory");  
++  
++  //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++  nop4;
++  __asm__ __volatile__ ("pop {r4, r5, r6, r7, r8, r9, r10, r11}\n");
++
++
++#else // STM32FO
++     __asm__ __volatile__ (
++  "push {r5,r6,r7}\n"
++  "mov  r6, %[in]\n"
++  
++  ::[in] "r" (in));
++  
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  __asm__ __volatile__ ( 
++  "ldr  r0, [r6, #0]   // In0 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r1, [r6, #4]   // In1 \n"
++  "ldr  r5, [r6, #20]  // In5 \n"
++  "ldr  r2, [r6, #8]   // In2 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r3, [r6, #12]  // In3 \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r0, r1 // In0 ^ In1\n"
++  "eor  r2, r3 // In2 ^ In3\n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++ );
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++
++  __asm__ __volatile__ ("pop {r5,r6,r7}\n");
++
++#endif
++}
++  
+diff --git a/target_prog/vectors/SeqWritePort.MLA.ADD.2.c b/target_prog/vectors/SeqWritePort.MLA.ADD.2.c
+new file mode 100644
+index 0000000..336ac42
+--- /dev/null
++++ b/target_prog/vectors/SeqWritePort.MLA.ADD.2.c
+@@ -0,0 +1,144 @@
++/* Copyright (C) <2026>
++ * Lorenzo Casalino <lorenzo.casalino@inria.fr>
++ * Rubén Salvador <ruben.salvador@inria.fr>
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU Affero General Public License as
++ * published by the Free Software Foundation, either version 3 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Affero General Public License for more details.
++ *
++ * You should have received a copy of the GNU Affero General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++
++#include <stdint.h>
++#include "lip6dromel.h"
++#define OLD
++void test_vector(const uint32_t *in, uint32_t *out,
++                 const uint32_t *mask, const uint32_t *key) {
++#ifndef STM32F0
++
++ __asm__ __volatile__ (
++			"push {r4, r5, r6, r7, r8, r9, r10, r11}\n"
++			"mov  r10, %[in]\n" 
++		
++			::[in] "r" (in));
++__asm__ __volatile__ ( 
++			"ldr   r8,  [r0, #0]   // In0 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r9,  [r0, #20]  // In5 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r6,  [r0, #8]   // In2 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r10, [r0, #24]  // In6 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r5,  [r0, #4]   // In1 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r4, [r0, #16]  // In4 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r7,  [r0, #12]  // In3 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r11, [r1, #4]  // noise\n"
++			);
++
++  nop4;
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  
++   //  4 "false nops"  
++  __asm__ __volatile__ (
++			"eor.w  r0, r11, r11   // false nop\n\t"
++      "eor.w  r11, r11, r11  // false nop\n\t"
++			"eor.w  r7, r11, #1    // r7 <-- #1\n\t"
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++  __asm__ __volatile__ (                     			
++			"mla       r6, r11, r11, r6 // @ 0 * 0 + In2\n\t"
++      "add.w     r11, r11, r11    // Clean PortA, PortB, PortC, WB\n\t"
++			"mla       r10, r7, r9, r11 // @ 1 * In5 + 0\n\t" 	
++		       	);
++
++  __asm__ __volatile__("":::"memory");  
++  
++  //  4 "false nops"  
++  __asm__ __volatile__ (	
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++  nop4;
++  __asm__ __volatile__ ("pop {r4, r5, r6, r7, r8, r9, r10, r11}\n");
++
++
++#else // STM32FO
++     __asm__ __volatile__ (
++  "push {r5,r6,r7}\n"
++  "mov  r6, %[in]\n"
++  
++  ::[in] "r" (in));
++  
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  __asm__ __volatile__ ( 
++  "ldr  r0, [r6, #0]   // In0 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r1, [r6, #4]   // In1 \n"
++  "ldr  r5, [r6, #20]  // In5 \n"
++  "ldr  r2, [r6, #8]   // In2 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r3, [r6, #12]  // In3 \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r0, r1 // In0 ^ In1\n"
++  "eor  r2, r3 // In2 ^ In3\n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++ );
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++
++  __asm__ __volatile__ ("pop {r5,r6,r7}\n");
++
++#endif
++}
++  
+diff --git a/target_prog/vectors/SeqWritePort.MLA.ALU.2.c b/target_prog/vectors/SeqWritePort.MLA.ALU.2.c
+new file mode 100644
+index 0000000..bde59a7
+--- /dev/null
++++ b/target_prog/vectors/SeqWritePort.MLA.ALU.2.c
+@@ -0,0 +1,144 @@
++/* Copyright (C) <2026>
++ * Lorenzo Casalino <lorenzo.casalino@inria.fr>
++ * Rubén Salvador <ruben.salvador@inria.fr>
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU Affero General Public License as
++ * published by the Free Software Foundation, either version 3 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Affero General Public License for more details.
++ *
++ * You should have received a copy of the GNU Affero General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++
++#include <stdint.h>
++#include "lip6dromel.h"
++#define OLD
++void test_vector(const uint32_t *in, uint32_t *out,
++                 const uint32_t *mask, const uint32_t *key) {
++#ifndef STM32F0
++
++ __asm__ __volatile__ (
++			"push {r4, r5, r6, r7, r8, r9, r10, r11}\n"
++			"mov  r10, %[in]\n" 
++		
++			::[in] "r" (in));
++__asm__ __volatile__ ( 
++			"ldr   r8,  [r0, #0]   // In0 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r9,  [r0, #20]  // In5 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r6,  [r0, #8]   // In2 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r10, [r0, #24]  // In6 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r5,  [r0, #4]   // In1 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r4, [r0, #16]  // In4 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r7,  [r0, #12]  // In3 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r11, [r1, #4]  // noise\n"
++			);
++
++  nop4;
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  
++   //  4 "false nops"  
++  __asm__ __volatile__ (
++			"eor.w  r0, r11, r11   // false nop\n\t"
++      "eor.w  r11, r11, r11  // false nop\n\t"
++			"eor.w  r7, r11, #1    // r7 <-- #1\n\t"
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++  __asm__ __volatile__ (                     			
++			"mla       r6, r11, r11, r6 // @ 0 * 0 + In2\n\t"
++      "eor.w     r11, r11, r11    // Clean PortA, PortB, PortC, WB\n\t"
++			"mla       r10, r7, r9, r11 // @ 1 * In5 + 0\n\t" 	
++		       	);
++
++  __asm__ __volatile__("":::"memory");  
++  
++  //  4 "false nops"  
++  __asm__ __volatile__ (	
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++  nop4;
++  __asm__ __volatile__ ("pop {r4, r5, r6, r7, r8, r9, r10, r11}\n");
++
++
++#else // STM32FO
++     __asm__ __volatile__ (
++  "push {r5,r6,r7}\n"
++  "mov  r6, %[in]\n"
++  
++  ::[in] "r" (in));
++  
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  __asm__ __volatile__ ( 
++  "ldr  r0, [r6, #0]   // In0 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r1, [r6, #4]   // In1 \n"
++  "ldr  r5, [r6, #20]  // In5 \n"
++  "ldr  r2, [r6, #8]   // In2 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r3, [r6, #12]  // In3 \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r0, r1 // In0 ^ In1\n"
++  "eor  r2, r3 // In2 ^ In3\n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++ );
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++
++  __asm__ __volatile__ ("pop {r5,r6,r7}\n");
++
++#endif
++}
++  
+diff --git a/target_prog/vectors/SeqWritePort.MLA.DSP.2.c b/target_prog/vectors/SeqWritePort.MLA.DSP.2.c
+new file mode 100644
+index 0000000..ae0b777
+--- /dev/null
++++ b/target_prog/vectors/SeqWritePort.MLA.DSP.2.c
+@@ -0,0 +1,144 @@
++/* Copyright (C) <2026>
++ * Lorenzo Casalino <lorenzo.casalino@inria.fr>
++ * Rubén Salvador <ruben.salvador@inria.fr>
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU Affero General Public License as
++ * published by the Free Software Foundation, either version 3 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Affero General Public License for more details.
++ *
++ * You should have received a copy of the GNU Affero General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++
++#include <stdint.h>
++#include "lip6dromel.h"
++#define OLD
++void test_vector(const uint32_t *in, uint32_t *out,
++                 const uint32_t *mask, const uint32_t *key) {
++#ifndef STM32F0
++
++ __asm__ __volatile__ (
++			"push {r4, r5, r6, r7, r8, r9, r10, r11}\n"
++			"mov  r10, %[in]\n" 
++		
++			::[in] "r" (in));
++__asm__ __volatile__ ( 
++			"ldr   r8,  [r0, #0]   // In0 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r9,  [r0, #20]  // In5 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r6,  [r0, #8]   // In2 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r10, [r0, #24]  // In6 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r5,  [r0, #4]   // In1 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r4, [r0, #16]  // In4 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r7,  [r0, #12]  // In3 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r11, [r1, #4]  // noise\n"
++			);
++
++  nop4;
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  
++   //  4 "false nops"  
++  __asm__ __volatile__ (
++			"eor.w  r0, r11, r11   // false nop\n\t"
++      "eor.w  r11, r11, r11  // false nop\n\t"
++			"eor.w  r7, r11, #1    // r7 <-- #1\n\t"
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++  __asm__ __volatile__ (                     			
++			"mla       r6, r11, r11, r6   // @ 0 * 0 + In2\n\t"
++      "mla       r11, r11, r11, r11 // Clean PortA, PortB, PortC, WB\n\t"
++			"mla       r10, r7, r9, r11   // @ 1 * In5 + 0\n\t" 	
++		       	);
++
++  __asm__ __volatile__("":::"memory");  
++  
++  //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++  nop4;
++  __asm__ __volatile__ ("pop {r4, r5, r6, r7, r8, r9, r10, r11}\n");
++
++
++#else // STM32FO
++     __asm__ __volatile__ (
++  "push {r5,r6,r7}\n"
++  "mov  r6, %[in]\n"
++  
++  ::[in] "r" (in));
++  
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  __asm__ __volatile__ ( 
++  "ldr  r0, [r6, #0]   // In0 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r1, [r6, #4]   // In1 \n"
++  "ldr  r5, [r6, #20]  // In5 \n"
++  "ldr  r2, [r6, #8]   // In2 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r3, [r6, #12]  // In3 \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r0, r1 // In0 ^ In1\n"
++  "eor  r2, r3 // In2 ^ In3\n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++ );
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++
++  __asm__ __volatile__ ("pop {r5,r6,r7}\n");
++
++#endif
++}
++  
+diff --git a/target_prog/vectors/SeqWritePort.MLA.MOVi.2.c b/target_prog/vectors/SeqWritePort.MLA.MOVi.2.c
+new file mode 100644
+index 0000000..613bf0b
+--- /dev/null
++++ b/target_prog/vectors/SeqWritePort.MLA.MOVi.2.c
+@@ -0,0 +1,144 @@
++/* Copyright (C) <2026>
++ * Lorenzo Casalino <lorenzo.casalino@inria.fr>
++ * Rubén Salvador <ruben.salvador@inria.fr>
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU Affero General Public License as
++ * published by the Free Software Foundation, either version 3 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Affero General Public License for more details.
++ *
++ * You should have received a copy of the GNU Affero General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++
++#include <stdint.h>
++#include "lip6dromel.h"
++#define OLD
++void test_vector(const uint32_t *in, uint32_t *out,
++                 const uint32_t *mask, const uint32_t *key) {
++#ifndef STM32F0
++
++ __asm__ __volatile__ (
++			"push {r4, r5, r6, r7, r8, r9, r10, r11}\n"
++			"mov  r10, %[in]\n" 
++		
++			::[in] "r" (in));
++__asm__ __volatile__ ( 
++			"ldr   r8,  [r0, #0]   // In0 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r9,  [r0, #20]  // In5 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r6,  [r0, #8]   // In2 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r10, [r0, #24]  // In6 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r5,  [r0, #4]   // In1 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r4, [r0, #16]  // In4 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r7,  [r0, #12]  // In3 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r11, [r1, #4]  // noise\n"
++			);
++
++  nop4;
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  
++   //  4 "false nops"  
++  __asm__ __volatile__ (
++			"eor.w  r0, r11, r11   // false nop\n\t"
++      "eor.w  r11, r11, r11  // false nop\n\t"
++			"eor.w  r7, r11, #1    // r7 <-- #1\n\t"
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++  __asm__ __volatile__ (                     			
++			"mla       r6, r11, r11, r6 // @ 0 * 0 + In2\n\t"
++      "mov.w     r11, #0          // r11 <-- #0   \n\t"
++			"mla       r10, r7, r9, r11 // @ 1 * In5 + 0\n\t" 	
++		       	);
++
++  __asm__ __volatile__("":::"memory");  
++  
++  //  4 "false nops"  
++  __asm__ __volatile__ (	
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++  nop4;
++  __asm__ __volatile__ ("pop {r4, r5, r6, r7, r8, r9, r10, r11}\n");
++
++
++#else // STM32FO
++     __asm__ __volatile__ (
++  "push {r5,r6,r7}\n"
++  "mov  r6, %[in]\n"
++  
++  ::[in] "r" (in));
++  
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  __asm__ __volatile__ ( 
++  "ldr  r0, [r6, #0]   // In0 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r1, [r6, #4]   // In1 \n"
++  "ldr  r5, [r6, #20]  // In5 \n"
++  "ldr  r2, [r6, #8]   // In2 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r3, [r6, #12]  // In3 \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r0, r1 // In0 ^ In1\n"
++  "eor  r2, r3 // In2 ^ In3\n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++ );
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++
++  __asm__ __volatile__ ("pop {r5,r6,r7}\n");
++
++#endif
++}
++  
+diff --git a/target_prog/vectors/SeqWritePort.MLA.MOVr.2.c b/target_prog/vectors/SeqWritePort.MLA.MOVr.2.c
+new file mode 100644
+index 0000000..dcba59a
+--- /dev/null
++++ b/target_prog/vectors/SeqWritePort.MLA.MOVr.2.c
+@@ -0,0 +1,144 @@
++/* Copyright (C) <2026>
++ * Lorenzo Casalino <lorenzo.casalino@inria.fr>
++ * Rubén Salvador <ruben.salvador@inria.fr>
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU Affero General Public License as
++ * published by the Free Software Foundation, either version 3 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Affero General Public License for more details.
++ *
++ * You should have received a copy of the GNU Affero General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++
++#include <stdint.h>
++#include "lip6dromel.h"
++#define OLD
++void test_vector(const uint32_t *in, uint32_t *out,
++                 const uint32_t *mask, const uint32_t *key) {
++#ifndef STM32F0
++
++ __asm__ __volatile__ (
++			"push {r4, r5, r6, r7, r8, r9, r10, r11}\n"
++			"mov  r10, %[in]\n" 
++		
++			::[in] "r" (in));
++__asm__ __volatile__ ( 
++			"ldr   r8,  [r0, #0]   // In0 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r9,  [r0, #20]  // In5 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r6,  [r0, #8]   // In2 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r10, [r0, #24]  // In6 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r5,  [r0, #4]   // In1 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r4, [r0, #16]  // In4 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r7,  [r0, #12]  // In3 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r11, [r1, #4]  // noise\n"
++			);
++
++  nop4;
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  
++   //  4 "false nops"  
++  __asm__ __volatile__ (
++			"eor.w  r0, r11, r11   // false nop\n\t"
++      "eor.w  r11, r11, r11  // false nop\n\t"
++			"eor.w  r7, r11, #1    // r7 <-- #1\n\t"
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++  __asm__ __volatile__ (                     			
++			"mla       r6, r11, r11, r6 // @ 0 * 0 + In2\n\t"
++      "mov.w     r11, r0          // r11 <-- #0   \n\t"
++			"mla       r10, r7, r9, r11 // @ 1 * In5 + 0\n\t" 	
++		       	);
++
++  __asm__ __volatile__("":::"memory");  
++  
++  //  4 "false nops"  
++  __asm__ __volatile__ (	
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++  nop4;
++  __asm__ __volatile__ ("pop {r4, r5, r6, r7, r8, r9, r10, r11}\n");
++
++
++#else // STM32FO
++     __asm__ __volatile__ (
++  "push {r5,r6,r7}\n"
++  "mov  r6, %[in]\n"
++  
++  ::[in] "r" (in));
++  
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  __asm__ __volatile__ ( 
++  "ldr  r0, [r6, #0]   // In0 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r1, [r6, #4]   // In1 \n"
++  "ldr  r5, [r6, #20]  // In5 \n"
++  "ldr  r2, [r6, #8]   // In2 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r3, [r6, #12]  // In3 \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r0, r1 // In0 ^ In1\n"
++  "eor  r2, r3 // In2 ^ In3\n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++ );
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++
++  __asm__ __volatile__ ("pop {r5,r6,r7}\n");
++
++#endif
++}
++  
+diff --git a/target_prog/vectors/SeqWritePort.MLA.MUL.2.c b/target_prog/vectors/SeqWritePort.MLA.MUL.2.c
+new file mode 100644
+index 0000000..d75800d
+--- /dev/null
++++ b/target_prog/vectors/SeqWritePort.MLA.MUL.2.c
+@@ -0,0 +1,144 @@
++/* Copyright (C) <2026>
++ * Lorenzo Casalino <lorenzo.casalino@inria.fr>
++ * Rubén Salvador <ruben.salvador@inria.fr>
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU Affero General Public License as
++ * published by the Free Software Foundation, either version 3 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Affero General Public License for more details.
++ *
++ * You should have received a copy of the GNU Affero General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++
++#include <stdint.h>
++#include "lip6dromel.h"
++#define OLD
++void test_vector(const uint32_t *in, uint32_t *out,
++                 const uint32_t *mask, const uint32_t *key) {
++#ifndef STM32F0
++
++ __asm__ __volatile__ (
++			"push {r4, r5, r6, r7, r8, r9, r10, r11}\n"
++			"mov  r10, %[in]\n" 
++		
++			::[in] "r" (in));
++__asm__ __volatile__ ( 
++			"ldr   r8,  [r0, #0]   // In0 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r9,  [r0, #20]  // In5 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r6,  [r0, #8]   // In2 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r10, [r0, #24]  // In6 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r5,  [r0, #4]   // In1 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r4, [r0, #16]  // In4 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r7,  [r0, #12]  // In3 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r11, [r1, #4]  // noise\n"
++			);
++
++  nop4;
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  
++   //  4 "false nops"  
++  __asm__ __volatile__ (
++			"eor.w  r0, r11, r11   // false nop\n\t"
++      "eor.w  r11, r11, r11  // false nop\n\t"
++			"eor.w  r7, r11, #1    // r7 <-- #1\n\t"
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++  __asm__ __volatile__ (                     			
++			"mla       r6, r11, r11, r6 // @ 0 * 0 + In2\n\t"
++      "mul.w     r11, r11, r11    // Clean PortA, PortB, PortC, WB\n\t"
++			"mla       r10, r7, r9, r11 // @ 1 * In5 + 0\n\t" 	
++		       	);
++
++  __asm__ __volatile__("":::"memory");  
++  
++  //  4 "false nops"  
++  __asm__ __volatile__ (	
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++       "mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++  nop4;
++  __asm__ __volatile__ ("pop {r4, r5, r6, r7, r8, r9, r10, r11}\n");
++
++
++#else // STM32FO
++     __asm__ __volatile__ (
++  "push {r5,r6,r7}\n"
++  "mov  r6, %[in]\n"
++  
++  ::[in] "r" (in));
++  
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  __asm__ __volatile__ ( 
++  "ldr  r0, [r6, #0]   // In0 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r1, [r6, #4]   // In1 \n"
++  "ldr  r5, [r6, #20]  // In5 \n"
++  "ldr  r2, [r6, #8]   // In2 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r3, [r6, #12]  // In3 \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r0, r1 // In0 ^ In1\n"
++  "eor  r2, r3 // In2 ^ In3\n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++ );
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++
++  __asm__ __volatile__ ("pop {r5,r6,r7}\n");
++
++#endif
++}
++  
+diff --git a/target_prog/vectors/SeqWritePort.MLA.NOP.2.c b/target_prog/vectors/SeqWritePort.MLA.NOP.2.c
+new file mode 100644
+index 0000000..5fa4e41
+--- /dev/null
++++ b/target_prog/vectors/SeqWritePort.MLA.NOP.2.c
+@@ -0,0 +1,144 @@
++/* Copyright (C) <2026>
++ * Lorenzo Casalino <lorenzo.casalino@inria.fr>
++ * Rubén Salvador <ruben.salvador@inria.fr>
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU Affero General Public License as
++ * published by the Free Software Foundation, either version 3 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Affero General Public License for more details.
++ *
++ * You should have received a copy of the GNU Affero General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++
++#include <stdint.h>
++#include "lip6dromel.h"
++#define OLD
++void test_vector(const uint32_t *in, uint32_t *out,
++                 const uint32_t *mask, const uint32_t *key) {
++#ifndef STM32F0
++
++ __asm__ __volatile__ (
++			"push {r4, r5, r6, r7, r8, r9, r10, r11}\n"
++			"mov  r10, %[in]\n" 
++		
++			::[in] "r" (in));
++__asm__ __volatile__ ( 
++			"ldr   r8,  [r0, #0]   // In0 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r9,  [r0, #20]  // In5 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r6,  [r0, #8]   // In2 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r10, [r0, #24]  // In6 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r5,  [r0, #4]   // In1 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r4, [r0, #16]  // In4 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r7,  [r0, #12]  // In3 \n"
++			"ldr   r11, [r1, #0]  // noise\n"
++			"ldr   r11, [r1, #4]  // noise\n"
++			);
++
++  nop4;
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  
++   //  4 "false nops"  
++  __asm__ __volatile__ (
++			"eor.w  r0, r11, r11   // false nop\n\t"
++      "eor.w  r11, r11, r11  // false nop\n\t"
++			"eor.w  r7, r11, #1    // r7 <-- #1\n\t"
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++  __asm__ __volatile__ (                     			
++			"mla       r6, r11, r11, r6   // @ 0 * 0 + In2\n\t"
++      "nop                                          \n\t"
++			"mla       r10, r7, r9, r11   // @ 1 * In5 + 0\n\t" 	
++		       	);
++
++  __asm__ __volatile__("":::"memory");  
++  
++  //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++			"mla    r0, r0, r0, r0 // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++ //  4 "false nops"  
++  __asm__ __volatile__ (	
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++			"eor.w     r11, r11, r11   // false nop\n\t"
++			"eor.w     r11, r11, r11   // false nop\n\t"		
++				);  
++  
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++  nop4;
++  __asm__ __volatile__ ("pop {r4, r5, r6, r7, r8, r9, r10, r11}\n");
++
++
++#else // STM32FO
++     __asm__ __volatile__ (
++  "push {r5,r6,r7}\n"
++  "mov  r6, %[in]\n"
++  
++  ::[in] "r" (in));
++  
++  trigger_high();
++  GLOBAL_TEST_VECTOR_LABEL("start");
++  __asm__ __volatile__ ( 
++  "ldr  r0, [r6, #0]   // In0 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r1, [r6, #4]   // In1 \n"
++  "ldr  r5, [r6, #20]  // In5 \n"
++  "ldr  r2, [r6, #8]   // In2 \n"
++  "ldr  r4, [r6, #16]  // In4 \n"
++  "ldr  r3, [r6, #12]  // In3 \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r0, r1 // In0 ^ In1\n"
++  "eor  r2, r3 // In2 ^ In3\n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++  "eor  r4, r4 // false nop \n"
++  "eor  r5, r5 // false nop \n"
++ );
++
++  GLOBAL_TEST_VECTOR_LABEL("end");
++  trigger_low();
++
++  __asm__ __volatile__ ("pop {r5,r6,r7}\n");
++
++#endif
++}
++  
+diff --git a/target_prog/vectors/metadata.yml b/target_prog/vectors/metadata.yml
+index 2a720d4..2b108f8 100644
+--- a/target_prog/vectors/metadata.yml
++++ b/target_prog/vectors/metadata.yml
+@@ -2070,3 +2070,305 @@ SeqMEM.LDD.2:
+     Remarks:
+         - "STM32F1: Huge transition between In0/In1 and In2/In3, visible one between In2/In3"
+ 
++SeqReadPorts.MLA.2:
++    Name: "4FalseNop-MlaIn0In1In2-MlaIn3In4In5-16FalseNop"
++    Description: "Test interaction between input operands of two back-to-back MLA instructions"
++    Tags: ["ALU", "DSP", "DEC", "MLA", "PRE/POSTAMBLE"]
++    Archs: []
++    NbTraces: { 'stm32f3': 500000, '*': 50000 }
++    NbSamples: { 'stm32f1': 50, 'stm32f2': 100, 'stm32f3': 70, '*': 100}
++    Inputs:
++        Size: [32, 32, 32, 32, 32, 32]
++        Plot: [ [0, 1], [0, 2], [0, 3], [0, 4], [0, 5],
++                [1, 2], [1, 3], [1, 4], [1, 5],
++                [2, 3], [2, 4], [2, 5],
++                [3, 4], [3, 5],
++                [4, 5], ]
++    Remarks:
++        - "False NOPs are implemented using a XOR with constant values"
++        - "Clean pre and post vector with zero-MLA instructions"
++
++SeqReadPorts.MLA.ALU.2:
++    Name: "4FalseNop-MlaIn0In1In2-RandomEor.w-MlaIn3In4In5-16FalseNop"
++    Description: "Test interaction between input operands of two MLA instructions interleaved by an ALU instruction"
++    Tags: ["ALU", "DSP", "DEC", "MLA", "PRE/POSTAMBLE"]
++    Archs: []
++    NbTraces: { 'stm32f3': 500000, '*': 50000 }
++    NbSamples: { 'stm32f1': 50, 'stm32f2': 100, 'stm32f3': 70, '*': 100}
++    Inputs:
++        Size: [32, 32, 32, 32, 32, 32, 32]
++        Plot: [ [0, 1], [0, 2], [0, 3], [0, 4], [0, 5], [0, 6],
++                [1, 2], [1, 3], [1, 4], [1, 5], [1, 6],
++                [2, 3], [2, 4], [2, 5], [2, 6],
++                [3, 4], [3, 5], [3, 6],
++                [4, 5], [4, 6] ]
++    Remarks:
++        - "False NOPs are implemented using a XOR with constant values"
++        - "Clean pre and post vector with zero-MLA instructions"
++
++SeqReadPorts.MLA.MUL.2:
++    Name: "4FalseNop-MlaIn0In1In2-RandomMul.w-MlaIn3In4In5-16FalseNop"
++    Description: "Test interaction between input operands of two MLA instructions interleaved by an MUL.w instruction"
++    Tags: ["ALU", "DSP", "DEC", "MLA", "PRE/POSTAMBLE"]
++    Archs: []
++    NbTraces: { 'stm32f3': 500000, '*': 50000 }
++    NbSamples: { 'stm32f1': 50, 'stm32f2': 100, 'stm32f3': 70, '*': 100}
++    Inputs:
++        Size: [32, 32, 32, 32, 32, 32, 32]
++        Plot: [ [0, 1], [0, 2], [0, 3], [0, 4], [0, 5], [0, 6],
++                [1, 2], [1, 3], [1, 4], [1, 5], [1, 6],
++                [2, 3], [2, 4], [2, 5], [2, 6],
++                [3, 4], [3, 5], [3, 6],
++                [4, 5], [4, 6] ]
++    Remarks:
++        - "False NOPs are implemented using a XOR with constant values"
++        - "Clean pre and post vector with zero-MLA instructions"
++
++SeqReadPorts.MLA.ADD.2:
++    Name: "4FalseNop-MlaIn0In1In2-RandomAdd.w-MlaIn3In4In5-16FalseNop"
++    Description: "Test interaction between input operands of two MLA instructions interleaved by an ADD.w instruction"
++    Tags: ["ALU", "DSP", "DEC", "MLA", "PRE/POSTAMBLE"]
++    Archs: []
++    NbTraces: { 'stm32f3': 500000, '*': 50000 }
++    NbSamples: { 'stm32f1': 50, 'stm32f2': 100, 'stm32f3': 70, '*': 100}
++    Inputs:
++        Size: [32, 32, 32, 32, 32, 32, 32]
++        Plot: [ [0, 1], [0, 2], [0, 3], [0, 4], [0, 5], [0, 6],
++                [1, 2], [1, 3], [1, 4], [1, 5], [1, 6],
++                [2, 3], [2, 4], [2, 5], [2, 6],
++                [3, 4], [3, 5], [3, 6],
++                [4, 5], [4, 6] ]
++    Remarks:
++        - "False NOPs are implemented using a XOR with constant values"
++        - "Clean pre and post vector with zero-MLA instructions"
++
++SeqReadPorts.MLA.DSP.2:
++    Name: "4FalseNop-MlaIn0In1In2-RandomMla-MlaIn3In4In5-16FalseNop"
++    Description: "Test interaction between input operands of two MLA instructions interleaved by an MLA instruction"
++    Tags: ["ALU", "DSP", "DEC", "MLA", "PRE/POSTAMBLE"]
++    Archs: []
++    NbTraces: { 'stm32f3': 500000, '*': 50000 }
++    NbSamples: { 'stm32f1': 50, 'stm32f2': 100, 'stm32f3': 70, '*': 100}
++    Inputs:
++        Size: [32, 32, 32, 32, 32, 32, 32]
++        Plot: [ [0, 1], [0, 2], [0, 3], [0, 4], [0, 5], [0, 6],
++                [1, 2], [1, 3], [1, 4], [1, 5], [1, 6],
++                [2, 3], [2, 4], [2, 5], [2, 6],
++                [3, 4], [3, 5], [3, 6],
++                [4, 5], [4, 6] ]
++    Remarks:
++        - "False NOPs are implemented using a XOR with constant values"
++        - "Clean pre and post vector with zero-MLA instructions"
++
++SeqReadPorts.MLA.MOVi.2:
++    Name: "4FalseNop-MlaIn0In1In2-ImmMov.w-MlaIn3In4In5-16FalseNop"
++    Description: "Test interaction between input operands of two MLA instructions interleaved by a MOV.w  (immediate) instruction"
++    Tags: ["ALU", "DSP", "DEC", "MLA", "PRE/POSTAMBLE"]
++    Archs: []
++    NbTraces: { 'stm32f3': 500000, '*': 50000 }
++    NbSamples: { 'stm32f1': 50, 'stm32f2': 100, 'stm32f3': 70, '*': 100}
++    Inputs:
++        Size: [32, 32, 32, 32, 32, 32]
++        Plot: [ [0, 1], [0, 2], [0, 3], [0, 4], [0, 5],
++                [1, 2], [1, 3], [1, 4], [1, 5],
++                [2, 3], [2, 4], [2, 5],
++                [3, 4], [3, 5],
++                [4, 5], ]
++    Remarks:
++        - "False NOPs are implemented using a XOR with constant values"
++        - "Clean pre and post vector with zero-MLA instructions"
++
++SeqReadPorts.MLA.MOVr.2:
++    Name: "4FalseNop-MlaIn0In1In2-RegMov.w-MlaIn3In4In5-16FalseNop"
++    Description: "Test interaction between input operands of two MLA instructions interleaved by a MOV.w (register) instruction"
++    Tags: ["ALU", "DSP", "DEC", "MLA", "PRE/POSTAMBLE"]
++    Archs: []
++    NbTraces: { 'stm32f3': 500000, '*': 50000 }
++    NbSamples: { 'stm32f1': 50, 'stm32f2': 100, 'stm32f3': 70, '*': 100}
++    Inputs:
++        Size: [32, 32, 32, 32, 32, 32]
++        Plot: [ [0, 1], [0, 2], [0, 3], [0, 4], [0, 5],
++                [1, 2], [1, 3], [1, 4], [1, 5],
++                [2, 3], [2, 4], [2, 5],
++                [3, 4], [3, 5],
++                [4, 5], ]
++    Remarks:
++        - "False NOPs are implemented using a XOR with constant values"
++        - "Clean pre and post vector with zero-MLA instructions"
++
++SeqReadPorts.MLA.NOP.2:
++    Name: "4FalseNop-MlaIn0In1In2-Nop-MlaIn3In4In5-16FalseNop"
++    Description: "Test interaction between input operands of two MLA instructions interleaved by a NOP instruction"
++    Tags: ["ALU", "DSP", "DEC", "MLA", "PRE/POSTAMBLE"]
++    Archs: []
++    NbTraces: { 'stm32f3': 500000, '*': 50000 }
++    NbSamples: { 'stm32f1': 50, 'stm32f2': 100, 'stm32f3': 70, '*': 100}
++    Inputs:
++        Size: [32, 32, 32, 32, 32, 32]
++        Plot: [ [0, 1], [0, 2], [0, 3], [0, 4], [0, 5],
++                [1, 2], [1, 3], [1, 4], [1, 5],
++                [2, 3], [2, 4], [2, 5],
++                [3, 4], [3, 5],
++                [4, 5], ]
++    Remarks:
++        - "False NOPs are implemented using a XOR with constant values"
++        - "Clean pre and post vector with zero-MLA instructions"
++
++SeqReadPorts.MLA.Cross.1:
++    Name: "4FalseNop-MlaIn0ZeroIn2-MlaZeroIn4In5-2ZeroMla-MlaZeroIn1In2-MlaIn3ZeroIn5"
++    Description: "Test cross interaction between input operands of two MLA instructions interleaved by a NOP instruction"
++    Tags: ["ALU", "DSP", "DEC", "MLA", "PRE/POSTAMBLE"]
++    Archs: []
++    NbTraces: { 'stm32f3': 2000000, '*': 50000 }
++    NbSamples: { 'stm32f1': 50, 'stm32f2': 100, 'stm32f3': 70, '*': 100}
++    Inputs:
++        Size: [32, 32, 32, 32, 32, 32]
++        Plot: []
++        Plot: [ [0, 4], [0, 5], [1, 3], [1, 5], [2, 3], [2, 4] ]
++    Remarks:
++        - "False NOPs are implemented using a XOR with constant values"
++        - "Clean pre and post vector with zero-MLA instructions"
++
++SeqWritePort.MLA.2:
++    Name: "4FalseNop-MlaAccIn2-MlaOp2In5-16FalseNop"
++    Description: "Test interaction between results of two back-to-back MLA instructions"
++    Tags: ["ALU", "DSP", "DEC", "MLA", "PRE/POSTAMBLE"]
++    Archs: []
++    NbTraces: { 'stm32f3': 500000, '*': 50000 }
++    NbSamples: { 'stm32f1': 50, 'stm32f2': 100, 'stm32f3': 70, '*': 100}
++    Inputs:
++        Size: [32, 32, 32, 32, 32, 32]
++        Plot: [ [0, 1], [0, 2], [0, 3], [0, 4], [0, 5],
++                [1, 2], [1, 3], [1, 4], [1, 5],
++                [2, 3], [2, 4], [2, 5],
++                [3, 4], [3, 5],
++                [4, 5], ]
++    Remarks:
++        - "False NOPs are implemented using a XOR with constant values"
++        - "Clean pre and post vector with zero-MLA instructions"
++
++SeqWritePort.MLA.ALU.2:
++    Name: "4FalseNop-MlaAccIn2-RandomEor.w-MlaOp2In5-16FalseNop"
++    Description: "Test interaction between results of two MLA instructions interleaved by an ALU instruction"
++    Tags: ["ALU", "DSP", "DEC", "MLA", "PRE/POSTAMBLE"]
++    Archs: []
++    NbTraces: { 'stm32f3': 500000, '*': 50000 }
++    NbSamples: { 'stm32f1': 50, 'stm32f2': 100, 'stm32f3': 70, '*': 100}
++    Inputs:
++        Size: [32, 32, 32, 32, 32, 32]
++        Plot: [ [0, 1], [0, 2], [0, 3], [0, 4], [0, 5],
++                [1, 2], [1, 3], [1, 4], [1, 5],
++                [2, 3], [2, 4], [2, 5],
++                [3, 4], [3, 5],
++                [4, 5], ]
++    Remarks:
++        - "False NOPs are implemented using a XOR with constant values"
++        - "Clean pre and post vector with zero-MLA instructions"
++
++SeqWritePort.MLA.MUL.2:
++    Name: "4FalseNop-MlaIn0In1In2-RandomMul.w-MlaIn3In4In5-16FalseNop"
++    Description: "Test interaction between results of two MLA instructions interleaved by an MUL.w instruction"
++    Tags: ["ALU", "DSP", "DEC", "MLA", "PRE/POSTAMBLE"]
++    Archs: []
++    NbTraces: { 'stm32f3': 500000, '*': 50000 }
++    NbSamples: { 'stm32f1': 50, 'stm32f2': 100, 'stm32f3': 70, '*': 100}
++    Inputs:
++        Size: [32, 32, 32, 32, 32, 32, 32]
++        Plot: [ [0, 1], [0, 2], [0, 3], [0, 4], [0, 5], [0, 6],
++                [1, 2], [1, 3], [1, 4], [1, 5], [1, 6],
++                [2, 3], [2, 4], [2, 5], [2, 6],
++                [3, 4], [3, 5], [3, 6],
++                [4, 5], [4, 6] ]
++    Remarks:
++        - "False NOPs are implemented using a XOR with constant values"
++        - "Clean pre and post vector with zero-MLA instructions"
++
++SeqWritePort.MLA.ADD.2:
++    Name: "4FalseNop-MlaIn0In1In2-RandomAdd.w-MlaIn3In4In5-16FalseNop"
++    Description: "Test interaction between results of two MLA instructions interleaved by an ADD.w instruction"
++    Tags: ["ALU", "DSP", "DEC", "MLA", "PRE/POSTAMBLE"]
++    Archs: []
++    NbTraces: { 'stm32f3': 500000, '*': 50000 }
++    NbSamples: { 'stm32f1': 50, 'stm32f2': 100, 'stm32f3': 70, '*': 100}
++    Inputs:
++        Size: [32, 32, 32, 32, 32, 32, 32]
++        Plot: [ [0, 1], [0, 2], [0, 3], [0, 4], [0, 5], [0, 6],
++                [1, 2], [1, 3], [1, 4], [1, 5], [1, 6],
++                [2, 3], [2, 4], [2, 5], [2, 6],
++                [3, 4], [3, 5], [3, 6],
++                [4, 5], [4, 6] ]
++    Remarks:
++        - "False NOPs are implemented using a XOR with constant values"
++        - "Clean pre and post vector with zero-MLA instructions"
++
++SeqWritePort.MLA.MOVi.2:
++    Name: "4FalseNop-MlaAccIn2-ImmMov-MlaOp2In5-16FalseNop"
++    Description: "Test interaction between results of two MLA instructions interleaved by a MOV.w (immediate) instruction"
++    Tags: ["ALU", "DSP", "DEC", "MLA", "PRE/POSTAMBLE"]
++    Archs: []
++    NbTraces: { 'stm32f3': 500000, '*': 50000 }
++    NbSamples: { 'stm32f1': 50, 'stm32f2': 100, 'stm32f3': 70, '*': 100}
++    Inputs:
++        Size: [32, 32, 32, 32, 32, 32]
++        Plot: [ [0, 1], [0, 2], [0, 3], [0, 4], [0, 5],
++                [1, 2], [1, 3], [1, 4], [1, 5],
++                [2, 3], [2, 4], [2, 5],
++                [3, 4], [3, 5],
++                [4, 5], ]
++    Remarks:
++        - "False NOPs are implemented using a XOR with constant values"
++        - "Clean pre and post vector with zero-MLA instructions"
++
++SeqWritePort.MLA.MOVr.2:
++    Name: "4FalseNop-MlaAccIn2-RegMov-MlaOp2In5-16FalseNop"
++    Description: "Test interaction between results of two MLA instructions interleaved by a MOV.w (register)instruction"
++    Tags: ["ALU", "DSP", "DEC", "MLA", "PRE/POSTAMBLE"]
++    Archs: []
++    NbTraces: { 'stm32f3': 500000, '*': 50000 }
++    NbSamples: { 'stm32f1': 50, 'stm32f2': 100, 'stm32f3': 70, '*': 100}
++    Inputs:
++        Size: [32, 32, 32, 32, 32, 32]
++        Plot: [ [0, 1], [0, 2], [0, 3], [0, 4], [0, 5],
++                [1, 2], [1, 3], [1, 4], [1, 5],
++                [2, 3], [2, 4], [2, 5],
++                [3, 4], [3, 5],
++                [4, 5], ]
++    Remarks:
++        - "False NOPs are implemented using a XOR with constant values"
++        - "Clean pre and post vector with zero-MLA instructions"
++
++SeqWritePort.MLA.NOP.2:
++    Name: "4FalseNop-MlaAccIn2-Nop-MlaOp2In5-16FalseNop"
++    Description: "Test interaction between results of two MLA instructions interleaved by a NOP instruction"
++    Tags: ["ALU", "DSP", "DEC", "MLA", "PRE/POSTAMBLE"]
++    Archs: []
++    NbTraces: { 'stm32f3': 500000, '*': 50000 }
++    NbSamples: { 'stm32f1': 50, 'stm32f2': 100, 'stm32f3': 70, '*': 100}
++    Inputs:
++        Size: [32, 32, 32, 32, 32, 32]
++        Plot: [ [0, 1], [0, 2], [0, 3], [0, 4], [0, 5],
++                [1, 2], [1, 3], [1, 4], [1, 5],
++                [2, 3], [2, 4], [2, 5],
++                [3, 4], [3, 5],
++                [4, 5], ]
++    Remarks:
++        - "False NOPs are implemented using a XOR with constant values"
++        - "Clean pre and post vector with zero-MLA instructions"
++
++SeqWritePort.MLA.DSP.2:
++    Name: "4FalseNop-MlaAccIn2-RandomMla-MlaOp2In5-16FalseNop"
++    Description: "Test interaction between results of two MLA instructions interleaved by an MLA instruction"
++    Tags: ["ALU", "DSP", "DEC", "MLA", "PRE/POSTAMBLE"]
++    Archs: []
++    NbTraces: { 'stm32f3': 500000, '*': 50000 }
++    NbSamples: { 'stm32f1': 50, 'stm32f2': 100, 'stm32f3': 70, '*': 100}
++    Inputs:
++        Size: [32, 32, 32, 32, 32, 32]
++        Plot: [ [0, 1], [0, 2], [0, 3], [0, 4], [0, 5],
++                [1, 2], [1, 3], [1, 4], [1, 5],
++                [2, 3], [2, 4], [2, 5],
++                [3, 4], [3, 5],
++                [4, 5], ]
++    Remarks:
++        - "False NOPs are implemented using a XOR with constant values"
++        - "Clean pre and post vector with zero-MLA instructions"
+-- 
+2.34.1
+
